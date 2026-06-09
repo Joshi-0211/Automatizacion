@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Productos - SGI</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js/dist/umd/supabase.min.js"></script>
+    <link rel="stylesheet" href="assets/css/style.css">
+    <script>
+    tailwind.config = { theme: { extend: { fontFamily: { sans: ['Inter', 'sans-serif'] } } } }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background: #0a0a0a; }
+    </style>
+</head>
+<body class="bg-black text-white">
+    <div id="app"><div class="flex items-center justify-center min-h-screen"><div class="text-center"><div class="w-12 h-12 border-4 border-purple-600 border-t-transparent rounded-full animate-spin mx-auto mb-4"></div><p class="text-gray-400">Verificando sesión...</p></div></div></div>
+
+    <script src="assets/js/app.js"></script>
+    <script src="assets/js/ui.js"></script>
+    <script>
+    var allProducts = []
+    var categories = []
+
+    ;(async function () {
+        var s = await getSession()
+        if (!s.session) { window.location.href = 'index.html'; return }
+        var user = s.session.user
+
+        document.getElementById('app').innerHTML =
+            '<div class="flex h-screen">' +
+                '<aside id="sidebar" class="w-64 bg-gray-950 border-r border-gray-800 shrink-0 hidden lg:block"></aside>' +
+                '<div class="flex-1 flex flex-col min-w-0">' +
+                    '<header class="bg-gray-900 border-b border-gray-800 px-6 py-4 flex items-center justify-between">' +
+                        '<div class="flex items-center gap-4">' +
+                            '<button id="mobile-menu-btn" class="lg:hidden text-gray-400 hover:text-white">' +
+                                '<svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>' +
+                            '</button>' +
+                            '<h1 class="text-xl font-semibold text-white">Productos</h1>' +
+                        '</div>' +
+                        '<button id="add-product-btn" class="bg-purple-700 text-white px-4 py-2 rounded-lg text-sm font-medium hover:bg-purple-600 transition flex items-center gap-2">' +
+                            '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 4v16m8-8H4"/></svg> Nuevo Producto' +
+                        '</button>' +
+                    '</header>' +
+                    '<main class="flex-1 overflow-y-auto bg-black p-6">' +
+                        '<div class="flex flex-col sm:flex-row gap-4 mb-6">' +
+                            '<div class="flex-1 relative">' +
+                                '<svg class="w-5 h-5 text-gray-500 absolute left-3 top-1/2 -translate-y-1/2" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/></svg>' +
+                                '<input type="text" id="search-input" placeholder="Buscar productos..." class="w-full pl-10 pr-4 py-2 bg-gray-900 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-purple-500 outline-none text-white placeholder-gray-500">' +
+                            '</div>' +
+                            '<select id="category-filter" class="px-4 py-2 bg-gray-900 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white"><option value="">Todas las categorías</option></select>' +
+                        '</div>' +
+                        '<div class="bg-gray-900 rounded-xl border border-gray-800 overflow-hidden">' +
+                            '<div class="overflow-x-auto"><table class="w-full">' +
+                                '<thead><tr class="bg-gray-950 border-b border-gray-800">' +
+                                    '<th class="text-left py-3 px-4 text-gray-400 text-xs uppercase tracking-wider">SKU</th>' +
+                                    '<th class="text-left py-3 px-4 text-gray-400 text-xs uppercase tracking-wider">Nombre</th>' +
+                                    '<th class="text-left py-3 px-4 text-gray-400 text-xs uppercase tracking-wider">Categoría</th>' +
+                                    '<th class="text-right py-3 px-4 text-gray-400 text-xs uppercase tracking-wider">Precio</th>' +
+                                    '<th class="text-right py-3 px-4 text-gray-400 text-xs uppercase tracking-wider">Stock</th>' +
+                                    '<th class="text-right py-3 px-4 text-gray-400 text-xs uppercase tracking-wider">Stock Mín</th>' +
+                                    '<th class="text-center py-3 px-4 text-gray-400 text-xs uppercase tracking-wider">Acciones</th>' +
+                                '</tr></thead>' +
+                                '<tbody id="products-table-body"><tr><td colspan="7" class="text-center py-12 text-gray-500">Cargando productos...</td></tr></tbody>' +
+                            '</table></div>' +
+                        '</div>' +
+                    '</main>' +
+                '</div>' +
+            '</div>'
+
+        renderSidebar('products')
+        if (user.email) document.getElementById('user-email').textContent = user.email
+
+        document.getElementById('mobile-menu-btn').onclick = function () {
+            var s = document.getElementById('sidebar')
+            s.classList.toggle('hidden')
+            s.classList.toggle('fixed')
+            s.classList.toggle('inset-y-0')
+            s.classList.toggle('left-0')
+            s.classList.toggle('z-40')
+            s.classList.toggle('block')
+        }
+
+        var catRes = await getCategories()
+        if (catRes.data) {
+            categories = catRes.data
+            var sel = document.getElementById('category-filter')
+            sel.innerHTML = '<option value="">Todas las categorías</option>'
+            for (var i = 0; i < categories.length; i++) {
+                var opt = document.createElement('option')
+                opt.value = categories[i].id
+                opt.textContent = categories[i].name
+                sel.appendChild(opt)
+            }
+        }
+
+        document.getElementById('add-product-btn').onclick = function () { openFormModal() }
+        document.getElementById('search-input').oninput = applyFilters
+        document.getElementById('category-filter').onchange = applyFilters
+
+        await loadProducts()
+    })()
+
+    function renderTable(products) {
+        var tbody = document.getElementById('products-table-body')
+        if (products.length === 0) {
+            tbody.innerHTML = '<tr><td colspan="7" class="text-center py-12 text-gray-500">No hay productos registrados</td></tr>'
+            return
+        }
+        var html = ''
+        for (var i = 0; i < products.length; i++) {
+            var p = products[i]
+            var isLow = p.stock <= p.min_stock
+            var imgHtml = p.image_url ? '<img src="' + p.image_url + '" class="w-8 h-8 rounded object-cover">' : ''
+            html += '<tr class="border-b border-gray-800 hover:bg-gray-800/50 transition">' +
+                '<td class="py-3 px-4 font-mono text-sm text-gray-400">' + (p.sku || '-') + '</td>' +
+                '<td class="py-3 px-4 font-medium text-white"><div class="flex items-center gap-3">' + imgHtml + '<span>' + p.name + '</span></div></td>' +
+                '<td class="py-3 px-4 text-gray-400">' + (p.categories?.name || '-') + '</td>' +
+                '<td class="py-3 px-4 text-right font-medium text-white">' + formatCurrency(p.price) + '</td>' +
+                '<td class="py-3 px-4 text-right"><span class="font-medium ' + (isLow ? 'text-red-400' : 'text-white') + '">' + p.stock + '</span>' + (isLow ? '<span class="text-xs text-red-400 ml-1">⚠</span>' : '') + '</td>' +
+                '<td class="py-3 px-4 text-right text-gray-400">' + p.min_stock + '</td>' +
+                '<td class="py-3 px-4"><div class="flex items-center justify-center gap-2">' +
+                    '<button onclick="editProduct(\'' + p.id + '\')" class="p-1.5 text-purple-400 hover:bg-purple-900/30 rounded-lg transition" title="Editar">' +
+                        '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z"/></svg>' +
+                    '</button>' +
+                    '<button onclick="manageStock(\'' + p.id + '\')" class="p-1.5 text-green-400 hover:bg-green-900/30 rounded-lg transition" title="Ajustar Stock">' +
+                        '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 6v6m0 0v6m0-6h6m-6 0H6"/></svg>' +
+                    '</button>' +
+                    '<button onclick="deleteProduct(\'' + p.id + '\')" class="p-1.5 text-red-400 hover:bg-red-900/30 rounded-lg transition" title="Eliminar">' +
+                        '<svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"/></svg>' +
+                    '</button>' +
+                '</div></td></tr>'
+        }
+        tbody.innerHTML = html
+    }
+
+    async function loadProducts() {
+        var res = await getProducts()
+        if (res.error) { showToast('Error al cargar productos', 'error'); return }
+        allProducts = res.data || []
+        applyFilters()
+    }
+
+    function applyFilters() {
+        var search = document.getElementById('search-input').value.toLowerCase()
+        var catFilter = document.getElementById('category-filter').value
+        var filtered = allProducts
+        if (search) filtered = filtered.filter(function (p) { return p.name.toLowerCase().includes(search) || (p.sku || '').toLowerCase().includes(search) })
+        if (catFilter) filtered = filtered.filter(function (p) { return p.category_id === catFilter })
+        renderTable(filtered)
+    }
+
+    function openFormModal(product) {
+        var isEdit = !!product
+        var catOpts = ''
+        for (var i = 0; i < categories.length; i++) {
+            var sel = product && product.category_id === categories[i].id ? 'selected' : ''
+            catOpts += '<option value="' + categories[i].id + '" ' + sel + '>' + categories[i].name + '</option>'
+        }
+        var content =
+            '<form id="product-form">' +
+                '<div class="grid grid-cols-1 md:grid-cols-2 gap-4">' +
+                    '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">SKU *</label>' +
+                        '<input type="text" id="p-sku" required value="' + (product?.sku || '') + '" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white"></div>' +
+                    '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Nombre *</label>' +
+                        '<input type="text" id="p-name" required value="' + (product?.name || '') + '" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white"></div>' +
+                '</div>' +
+                '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Descripción</label>' +
+                    '<textarea id="p-desc" rows="2" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white">' + (product?.description || '') + '</textarea></div>' +
+                '<div class="grid grid-cols-1 md:grid-cols-3 gap-4">' +
+                    '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Precio *</label>' +
+                        '<input type="number" step="0.01" id="p-price" required value="' + (product?.price || '') + '" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white"></div>' +
+                    '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Stock</label>' +
+                        '<input type="number" id="p-stock" value="' + (product?.stock || 0) + '" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white"></div>' +
+                    '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Stock Mín</label>' +
+                        '<input type="number" id="p-min-stock" value="' + (product?.min_stock || 0) + '" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white"></div>' +
+                '</div>' +
+                '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Categoría</label>' +
+                    '<select id="p-category" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg focus:ring-2 focus:ring-purple-500 outline-none text-white"><option value="">Sin categoría</option>' + catOpts + '</select></div>' +
+                '<div class="mb-6"><label class="block text-sm font-medium text-gray-300 mb-1">Imagen</label>' +
+                    '<input type="file" id="p-image" accept="image/*" class="w-full text-sm text-gray-400 file:mr-4 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-sm file:font-medium file:bg-purple-900/50 file:text-purple-300">' +
+                    (product?.image_url ? '<img src="' + product.image_url + '" class="mt-2 w-20 h-20 object-cover rounded">' : '') + '</div>' +
+                '<button type="submit" class="w-full bg-purple-700 text-white py-2.5 rounded-lg font-medium hover:bg-purple-600 transition">' + (isEdit ? 'Actualizar Producto' : 'Crear Producto') + '</button>' +
+            '</form>'
+
+        var modal = renderModal('product-modal', isEdit ? 'Editar Producto' : 'Nuevo Producto', content)
+        document.getElementById('product-form').addEventListener('submit', async function (e) {
+            e.preventDefault()
+            var btn = e.target.querySelector('button[type="submit"]')
+            btn.disabled = true
+            btn.textContent = 'Guardando...'
+            var imageUrl = product?.image_url || null
+            var fileInput = document.getElementById('p-image')
+            if (fileInput?.files?.[0]) {
+                var upRes = await uploadImage(fileInput.files[0])
+                if (upRes.error) { showToast('Error al subir imagen', 'error'); btn.disabled = false; btn.textContent = isEdit ? 'Actualizar Producto' : 'Crear Producto'; return }
+                imageUrl = upRes.url
+            }
+            var data = {
+                sku: document.getElementById('p-sku').value.trim(),
+                name: document.getElementById('p-name').value.trim(),
+                description: document.getElementById('p-desc').value.trim(),
+                price: parseFloat(document.getElementById('p-price').value) || 0,
+                stock: parseInt(document.getElementById('p-stock').value) || 0,
+                min_stock: parseInt(document.getElementById('p-min-stock').value) || 0,
+                category_id: document.getElementById('p-category').value || null,
+                image_url: imageUrl
+            }
+            var result = isEdit ? await updateProduct(product.id, data) : await createProduct(data)
+            if (result.error) { showToast('Error: ' + result.error.message, 'error'); btn.disabled = false; btn.textContent = isEdit ? 'Actualizar Producto' : 'Crear Producto'; return }
+            showToast(isEdit ? 'Producto actualizado' : 'Producto creado')
+            modal.remove()
+            loadProducts()
+        })
+    }
+
+    window.editProduct = function (id) {
+        for (var i = 0; i < allProducts.length; i++) {
+            if (allProducts[i].id === id) { openFormModal(allProducts[i]); return }
+        }
+    }
+
+    window.deleteProduct = async function (id) {
+        var ok = await showConfirm('¿Eliminar este producto?')
+        if (!ok) return
+        var result = await deleteProduct(id)
+        if (result.error) { showToast('Error al eliminar', 'error'); return }
+        showToast('Producto eliminado')
+        loadProducts()
+    }
+
+    window.manageStock = function (productId) {
+        var product = null
+        for (var i = 0; i < allProducts.length; i++) {
+            if (allProducts[i].id === productId) { product = allProducts[i]; break }
+        }
+        if (!product) return
+        var content =
+            '<form id="stock-form">' +
+                '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Stock Actual</label><p class="text-2xl font-bold text-white">' + product.stock + '</p></div>' +
+                '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Tipo</label>' +
+                    '<select id="movement-type" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white"><option value="IN">Entrada (+)</option><option value="OUT">Salida (-)</option></select></div>' +
+                '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Cantidad</label>' +
+                    '<input type="number" id="movement-qty" min="1" value="1" class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white"></div>' +
+                '<div class="mb-4"><label class="block text-sm font-medium text-gray-300 mb-1">Motivo</label>' +
+                    '<input type="text" id="movement-reason" placeholder="Ej: Venta, Compra..." class="w-full px-3 py-2 bg-gray-800 border border-gray-700 rounded-lg text-white"></div>' +
+                '<button type="submit" class="w-full bg-purple-700 text-white py-2.5 rounded-lg font-medium hover:bg-purple-600 transition">Guardar</button>' +
+            '</form>'
+        var modal = renderModal('stock-modal', 'Ajustar Stock - ' + product.name, content)
+        document.getElementById('stock-form').addEventListener('submit', async function (e) {
+            e.preventDefault()
+            var type = document.getElementById('movement-type').value
+            var qty = parseInt(document.getElementById('movement-qty').value)
+            var reason = document.getElementById('movement-reason').value
+            if (type === 'OUT' && qty > product.stock) { showToast('Stock insuficiente', 'error'); return }
+            var newStock = type === 'IN' ? product.stock + qty : product.stock - qty
+            var session = await getSession()
+            await supabase.from('products').update({ stock: newStock, updated_at: new Date() }).eq('id', productId)
+            await supabase.from('inventory_movements').insert([{ product_id: productId, type: type, quantity: qty, reason: reason || (type === 'IN' ? 'Compra' : 'Venta'), user_id: session.session?.user?.id }])
+            showToast('Stock actualizado: ' + newStock + ' unidades')
+            modal.remove()
+            loadProducts()
+        })
+    }
+    </script>
+</body>
+</html>
